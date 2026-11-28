@@ -55,6 +55,8 @@ target_compile_definitions(extrachain-console PRIVATE
         RUN_API="${RUN_API}"
         GIT_COMMIT="${GIT_COMMIT}"
         GIT_BRANCH="${GIT_BRANCH}"
+        # Core headers include Boost.Asio; the standalone Asio of Crow conflicts with it.
+        CROW_USE_BOOST
 )
 
 target_link_libraries(extrachain-console PRIVATE
