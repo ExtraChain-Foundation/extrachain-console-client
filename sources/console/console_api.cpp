@@ -26,6 +26,7 @@
 #include <chrono>
 #include <map>
 #include <mutex>
+#include <optional>
 #include <regex>
 
 #include <boost/describe.hpp>
@@ -35,6 +36,7 @@
 #include <QStandardPaths>
 
 #include "chain/dag.h"
+#include "consensus/consensus_service.h"
 #include "contracts/contract_codec.h"
 #include "contracts/contract_manager.h"
 #include "contracts/toolchain_registry.h"
@@ -855,18 +857,51 @@ void run_api(ExtraChainNode* node, const std::string& api_token, std::uint16_t p
         auto       transaction    = node->create_transaction(receiver.value(), amount.value(), token_id);
         if (!transaction.has_value())
             return json_error(409, "transaction was rejected");
+        std::optional<std::string> intent_hash;
         if (!contract_token) {
-            auto sent = node->send_transaction(transaction.value(), node->account_controller()->current_wallet());
+            auto sent = node->submit_transfer(transaction.value(), node->account_controller()->current_wallet());
             if (!sent.has_value())
                 return json_error(409, "transaction was not submitted");
-            transaction = std::move(sent);
+            transaction = std::move(sent->transaction);
+            intent_hash = std::move(sent->intent_hash);
         }
+        // Under Shadow finality the committee writes the final transaction with another hash, so the
+        // intent hash identifies this transfer; /transaction/intent reports its status.
         crow::json::wvalue response;
-        response["hash"]     = transaction.value().hash();
+        response["hash"]     = intent_hash.value_or(transaction.value().hash());
+        response["intent"]   = intent_hash.has_value();
         response["receiver"] = transaction.value().receiver().to_string();
         response["token_id"] = token_id.to_string();
         response["type"]     = Utils::enum_value_name_value(transaction.value().type());
         return crow::response(202, response);
+    });
+
+    CROW_ROUTE(app, "/transaction/intent").methods("GET"_method)([&](const crow::request& req) {
+        if (auto err = check_token_get(req))
+            return std::move(*err);
+        const char* hash = req.url_params.get("hash");
+        if (hash == nullptr || *hash == '\0')
+            return json_error(400, "hash required");
+        auto* consensus = node->consensus();
+        if (consensus == nullptr || !consensus->requires_intent_v2())
+            return json_error(409, "Shadow finality is not active");
+        const auto receipt = consensus->intent_receipt(hash);
+        if (!receipt.has_value())
+            return json_error(500, Utils::enum_value_name_value(receipt.error()));
+        if (!receipt->has_value())
+            return json_error(404, "intent not found");
+        const auto&        value = **receipt;
+        crow::json::wvalue response;
+        response["hash"]             = value.intent_hash;
+        response["status"]           = Utils::enum_value_name_value(value.status);
+        response["consensus_height"] = value.consensus_height;
+        response["dag_section"]      = value.dag_section;
+        response["position"]         = value.position;
+        if (value.status == ExtraChain::Consensus::IntentStatus::Rejected
+            || value.status == ExtraChain::Consensus::IntentStatus::Expired) {
+            response["error"] = Utils::enum_value_name_value(value.error);
+        }
+        return crow::response(200, response);
     });
 
     CROW_ROUTE(app, "/balance").methods("POST"_method)([&](const crow::request& req) {
