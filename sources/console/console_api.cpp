@@ -1462,6 +1462,9 @@ void run_api(ExtraChainNode* node, const std::string& api_token, std::uint16_t p
         }
     });
 
+    // Crow handles SIGINT and SIGTERM by default and stops only its own server, so the node
+    // kept running until a SIGKILL. The console's own handler quits the application.
+    app.signal_clear();
     app.bindaddr("0.0.0.0").port(port).concurrency(2).run();
     eLog("Started api on port {}", port);
 }
