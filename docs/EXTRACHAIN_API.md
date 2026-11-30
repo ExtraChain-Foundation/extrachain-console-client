@@ -9,6 +9,12 @@ Contract endpoints accept an `arguments` JSON value or MessagePack bytes in the 
 `arguments_base64` field. State-changing calls return `202` with a transaction hash. Read-only
 queries return the contract result without creating a transaction.
 
+Under Shadow finality the committee gives the final transaction another hash. Then the response of
+a state-changing contract or migration request also has `intent_hash`. `/transaction/send` returns
+the intent hash in `hash`, with `intent` set to `true`, also for a contract token. Use it in
+`GET /transaction/intent?hash=<intent hash>&token=<api token>` to read the status of the request:
+`Finalized`, `Rejected` (the request failed and used its nonce) or `Expired`.
+
 Contract calls use transaction schema `2`. Each call records the previous and result state hash.
 Deploy, upgrade, and every 256th state change publish an ExDFS checkpoint. Other calls update one
 local atomic state head and do not create a state file or manifest.
