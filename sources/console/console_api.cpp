@@ -226,6 +226,14 @@ void run_api(ExtraChainNode* node, const std::string& api_token, std::uint16_t p
     std::string     token_session = api_token;
     eLog("API runned.");
 
+    // Under Shadow finality the committee writes the final transaction with another hash, so the
+    // intent hash identifies the request; /transaction/intent reports its status.
+    const auto add_hashes = [](crow::json::wvalue& response, const Transaction& transaction) {
+        response["transaction_hash"] = transaction.hash();
+        if (transaction.consensus_intent().has_value())
+            response["intent_hash"] = transaction.request_hash();
+    };
+
     auto json_error = [](int code, const std::string& message) {
         crow::json::wvalue err;
         err["error"] = message;
@@ -433,7 +441,7 @@ void run_api(ExtraChainNode* node, const std::string& api_token, std::uint16_t p
         if (!published.has_value())
             return json_error(409, "migration target publication was rejected");
         crow::json::wvalue response;
-        response["transaction_hash"]   = published->hash();
+        add_hashes(response, published.value());
         response["target_contract_id"] = published->receiver().to_string();
         return crow::response(202, response);
     });
@@ -458,7 +466,7 @@ void run_api(ExtraChainNode* node, const std::string& api_token, std::uint16_t p
         if (!linked.has_value())
             return json_error(409, "token migration link was rejected");
         crow::json::wvalue response;
-        response["transaction_hash"]   = linked->hash();
+        add_hashes(response, linked.value());
         response["target_contract_id"] = target->to_string();
         return crow::response(202, response);
     });
@@ -693,9 +701,9 @@ void run_api(ExtraChainNode* node, const std::string& api_token, std::uint16_t p
             return json_error(409, transaction.error().detail);
 
         crow::json::wvalue response;
-        response["contract_id"]      = transaction->receiver().to_string();
-        response["transaction_hash"] = transaction->hash();
-        response["section"]          = transaction->section().to_string();
+        response["contract_id"] = transaction->receiver().to_string();
+        add_hashes(response, transaction.value());
+        response["section"] = transaction->section().to_string();
         return crow::response(202, response);
     });
 
@@ -724,8 +732,8 @@ void run_api(ExtraChainNode* node, const std::string& api_token, std::uint16_t p
             return json_error(409, transaction.error().detail);
 
         crow::json::wvalue response;
-        response["transaction_hash"] = transaction->hash();
-        response["section"]          = transaction->section().to_string();
+        add_hashes(response, transaction.value());
+        response["section"] = transaction->section().to_string();
         return crow::response(202, response);
     });
 
@@ -818,8 +826,8 @@ void run_api(ExtraChainNode* node, const std::string& api_token, std::uint16_t p
             return json_error(409, transaction.error().detail);
 
         crow::json::wvalue response;
-        response["transaction_hash"] = transaction->hash();
-        response["section"]          = transaction->section().to_string();
+        add_hashes(response, transaction.value());
+        response["section"] = transaction->section().to_string();
         return crow::response(202, response);
     });
 
@@ -864,9 +872,9 @@ void run_api(ExtraChainNode* node, const std::string& api_token, std::uint16_t p
                 return json_error(409, "transaction was not submitted");
             transaction = std::move(sent->transaction);
             intent_hash = std::move(sent->intent_hash);
+        } else if (transaction->consensus_intent().has_value()) {
+            intent_hash = transaction->request_hash();
         }
-        // Under Shadow finality the committee writes the final transaction with another hash, so the
-        // intent hash identifies this transfer; /transaction/intent reports its status.
         crow::json::wvalue response;
         response["hash"]     = intent_hash.value_or(transaction.value().hash());
         response["intent"]   = intent_hash.has_value();
