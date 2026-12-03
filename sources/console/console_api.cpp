@@ -1322,11 +1322,13 @@ void run_api(ExtraChainNode* node, const std::string& api_token, std::uint16_t p
                         current_minted = parsed.value();
                 }
                 current_minted += amount;
-                node->dfs()->dictionary_set_value(network_id,
-                                                  alloc_row->file_id,
-                                                  alloc_key,
-                                                  current_minted.to_string(),
-                                                  network_id);
+                // The transaction is already sent: a lost allocation record only goes to the log
+                if (!node->dfs()->dictionary_set_value(network_id,
+                                                       alloc_row->file_id,
+                                                       alloc_key,
+                                                       current_minted.to_string(),
+                                                       network_id))
+                    eWarning("[api] [mint] token_allocations write refused for {}", alloc_key);
             } else {
                 eWarning("[api] [mint] token_allocations dictionary not found, skipping freeze tracking");
             }
@@ -1392,11 +1394,15 @@ void run_api(ExtraChainNode* node, const std::string& api_token, std::uint16_t p
 
             std::lock_guard<std::mutex> lock(subscription_mutex);
 
-            node->dfs()->dictionary_set_value(owner_actor.id(),
-                                              sub_row->file_id,
-                                              actorIdStr,
-                                              subscription_to_json(rec),
-                                              owner_actor.id());
+            // The caller has to learn that the subscription was not stored
+            if (!node->dfs()->dictionary_set_value(owner_actor.id(),
+                                                   sub_row->file_id,
+                                                   actorIdStr,
+                                                   subscription_to_json(rec),
+                                                   owner_actor.id())) {
+                eWarning("[api] [POST] [subscription_add] [actor: {}] write refused", actorIdStr);
+                return json_error(500, "subscription write failed");
+            }
 
             eLog("[api] [POST] [subscription_add] [actor: {}] [until: {}] [plan: {}]",
                  actorIdStr,
