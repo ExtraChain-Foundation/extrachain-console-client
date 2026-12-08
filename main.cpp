@@ -442,11 +442,6 @@ int main(int argc, char* argv[]) {
     QCommandLineOption thothOption("create-thoth-template", "Create Thoth template");
     QCommandLineOption fileIdOption("create-fileid-template", "Create FileId template");
     QCommandLineOption channelsVectorOption("create-channels-vector", "Create channels vector");
-    QCommandLineOption tokenAllocationsOption("create-token-allocations",
-                                              "Create token allocations dictionary for minting freeze");
-    QCommandLineOption
-                       backfillTokenAllocationsOption("backfill-token-allocations",
-                                       "Backfill token allocations from chain (April 1 2026 to now)");
     QCommandLineOption megaImportOption("import-from-mega", "Import from console-data/0 file");
     QCommandLineOption dagMode("dag-mode", "Choose dag mode: full / light", "mode");
     QCommandLineOption dfsMode("dfs-mode", "Choose dfs mode: full / light", "mode");
@@ -501,8 +496,6 @@ int main(int argc, char* argv[]) {
                         thothOption,
                         fileIdOption,
                         channelsVectorOption,
-                        tokenAllocationsOption,
-                        backfillTokenAllocationsOption,
                         apiTokenOption,
                         apiPortOption,
                         networkPortOption,
@@ -819,21 +812,6 @@ int main(int argc, char* argv[]) {
             } else {
                 eSuccess("Channels vector already exists");
             }
-        }
-
-        bool is_token_allocations = parser.isSet(tokenAllocationsOption);
-        if (is_token_allocations) {
-            bool res = node->create_token_allocations();
-            if (res) {
-                eSuccess("Token allocations dictionary created");
-            } else {
-                eInfo("Can't create token allocations dictionary");
-            }
-        }
-
-        if (parser.isSet(backfillTokenAllocationsOption)) {
-            node->backfill_token_allocations();
-            eSuccess("Token allocations backfill started in background");
         }
 
         if (parser.isSet(createMintSubsOption)) {
