@@ -37,7 +37,6 @@
 #include "network/network_manager.h"
 #include "utils/exc_utils.h"
 #include "console/console_manager.h"
-#include "console/consensus_documents.h"
 #include "managers/extrachain_node.h"
 #include "utils/exc_logs.h"
 #include "adapters/qt/logging_adapter.h"
@@ -631,10 +630,6 @@ int main(int argc, char* argv[]) {
         eCritical("Invalid --api-port value");
         return EXIT_FAILURE;
     }
-
-    // A new network has no committee yet; any other profile needs one before its node takes Shadow history
-    if (!is_new_network && !parser.isSet(dagGenesisOption))
-        ConsensusDocuments::installBundled();
 
     ExtraChainNodeWrapper* node_wrapper = new ExtraChainNodeWrapper(&app, false, false, network_port);
     auto                   node         = node_wrapper->node;
