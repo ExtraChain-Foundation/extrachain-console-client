@@ -28,10 +28,12 @@ set(EXTRACHAIN_CONSOLE_SOURCES
         headers/console/push_manager.h
         headers/console/console_input.h
         headers/console/console_api.h
+        headers/console/consensus_documents.h
         sources/console/console_manager.cpp
         sources/console/push_manager.cpp
         sources/console/console_input.cpp
         sources/console/console_api.cpp
+        sources/console/consensus_documents.cpp
         main.cpp
 )
 
@@ -43,6 +45,18 @@ add_executable(extrachain-console
         ${EXTRACHAIN_CONSOLE_SOURCES}
 )
 set_target_properties(extrachain-console PROPERTIES AUTOMOC ON)
+
+# The committee documents of the test network, installed into a profile that has none
+qt_add_resources(extrachain-console "consensus"
+    PREFIX "/"
+    FILES
+        consensus/test-network/activation-manifest.msgpack
+        consensus/test-network/governance-policy.msgpack
+        consensus/test-network/recovery-policy.msgpack
+        consensus/test-network/shadow-config.msgpack
+        consensus/test-network/trust-anchor.msgpack
+        consensus/test-network/validator-set.msgpack
+)
 
 target_include_directories(extrachain-console PUBLIC ${CMAKE_CURRENT_LIST_DIR}/headers ${EXTRACHAIN_CORE_INCLUDES})
 
