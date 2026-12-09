@@ -912,6 +912,63 @@ void run_api(ExtraChainNode* node, const std::string& api_token, std::uint16_t p
         return crow::response(200, response);
     });
 
+    // The system account of the node enters or leaves the participants by its own requests
+    CROW_ROUTE(app, "/stake/deposit").methods("POST"_method)([&](const crow::request& req) {
+        auto json   = crow::json::load(req.body);
+        auto object = request_object(req);
+        if (!json || !object.has_value())
+            return json_error(400, "invalid json");
+        if (auto err = check_token_post(json))
+            return std::move(*err);
+        const auto* amount_value = object->if_contains("amount");
+        if (amount_value == nullptr || !amount_value->is_string())
+            return json_error(400, "amount required");
+        auto* consensus = node->consensus();
+        if (consensus == nullptr || !consensus->requires_intent_v2())
+            return json_error(409, "Shadow finality is not active");
+        const auto submitted = consensus->submit_stake_deposit(std::string(amount_value->as_string()));
+        if (!submitted.has_value())
+            return json_error(409, Utils::enum_value_name_value(submitted.error()));
+        crow::json::wvalue response;
+        response["intent"] = submitted.value();
+        return crow::response(200, response);
+    });
+
+    CROW_ROUTE(app, "/stake/exit").methods("POST"_method)([&](const crow::request& req) {
+        auto json = crow::json::load(req.body);
+        if (!json)
+            return json_error(400, "invalid json");
+        if (auto err = check_token_post(json))
+            return std::move(*err);
+        auto* consensus = node->consensus();
+        if (consensus == nullptr || !consensus->requires_intent_v2())
+            return json_error(409, "Shadow finality is not active");
+        const auto submitted = consensus->submit_stake_exit();
+        if (!submitted.has_value())
+            return json_error(409, Utils::enum_value_name_value(submitted.error()));
+        crow::json::wvalue response;
+        response["intent"] = submitted.value();
+        return crow::response(200, response);
+    });
+
+    CROW_ROUTE(app, "/stake/status").methods("GET"_method)([&](const crow::request& req) {
+        if (auto err = check_token_get(req))
+            return std::move(*err);
+        auto* consensus = node->consensus();
+        if (consensus == nullptr || !consensus->requires_intent_v2())
+            return json_error(409, "Shadow finality is not active");
+        const auto stake = consensus->stake_status();
+        if (!stake.has_value())
+            return json_error(404, "no stake");
+        crow::json::wvalue response;
+        response["units"]         = stake->units;
+        response["release_time"]  = stake->release_time;
+        response["penalized"]     = stake->penalized;
+        response["storage_units"] = stake->storage_units;
+        response["validator_id"]  = stake->record.validator_id;
+        return crow::response(200, response);
+    });
+
     CROW_ROUTE(app, "/balance").methods("POST"_method)([&](const crow::request& req) {
         auto json   = crow::json::load(req.body);
         auto object = request_object(req);
