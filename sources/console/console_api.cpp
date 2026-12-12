@@ -961,11 +961,15 @@ void run_api(ExtraChainNode* node, const std::string& api_token, std::uint16_t p
         if (!stake.has_value())
             return json_error(404, "no stake");
         crow::json::wvalue response;
-        response["units"]         = stake->units;
-        response["release_time"]  = stake->release_time;
-        response["penalized"]     = stake->penalized;
-        response["storage_units"] = stake->storage_units;
-        response["validator_id"]  = stake->record.validator_id;
+        response["units"]         = stake->entry.units;
+        response["release_time"]  = stake->entry.release_time;
+        response["penalized"]     = stake->entry.penalized;
+        response["storage_units"] = stake->entry.storage_units;
+        response["validator_id"]  = stake->entry.record.validator_id;
+        response["coins"]         = stake->coins;
+        response["proven_units"]  = stake->proven_units;
+        response["weight"]        = stake->weight;
+        response["epoch"]         = stake->epoch;
         return crow::response(200, response);
     });
 
