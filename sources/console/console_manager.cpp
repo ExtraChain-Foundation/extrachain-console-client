@@ -31,6 +31,7 @@
 #include "managers/thread_pool.h"
 #include "dfs/dfs_controller.h"
 #include "chain/actor_index.h"
+#include "consensus/consensus_service.h"
 #include "managers/extrachain_node.h"
 #include "utils/exc_logs.h"
 #include "network/network_manager.h"
@@ -252,6 +253,48 @@ void ConsoleManager::commandReceiver(QString command) {
                 // }
             }
         }
+    }
+
+    // The system account of the node enters or leaves the participants by its own requests (REST:
+    // /stake/deposit, /stake/exit, /stake/status).
+    if (command.left(6) == "stake ") {
+        const auto list      = command.split(" ");
+        auto      *consensus = node->consensus();
+        if (consensus == nullptr || !consensus->requires_intent_v2()) {
+            eInfo("[Stake] Shadow finality is not active");
+            return;
+        }
+        const auto report = [](const char *request, const auto &submitted) {
+            if (submitted.has_value())
+                eInfo("[Stake] {} sent, intent {}", request, submitted.value());
+            else
+                eInfo("[Stake] {} refused: {}", request, Utils::enum_value_name_value(submitted.error()));
+        };
+        if (list.size() == 3 && list[1] == "deposit") {
+            report("Deposit", consensus->submit_stake_deposit(list[2].toStdString()));
+        } else if (list.size() == 2 && list[1] == "exit") {
+            report("Exit", consensus->submit_stake_exit());
+        } else if (list.size() == 2 && list[1] == "status") {
+            const auto stake = consensus->stake_status();
+            if (!stake.has_value()) {
+                eInfo("[Stake] No stake");
+                return;
+            }
+            eInfo("[Stake] Validator {}: {} base units, {} ExC take part, release time {}, penalized {}",
+                  stake->entry.record.validator_id,
+                  stake->entry.units,
+                  stake->coins,
+                  stake->entry.release_time,
+                  stake->entry.penalized);
+            eInfo("[Stake] Storage: {} declared units, {} proven. Weight {} in epoch {}",
+                  stake->entry.storage_units,
+                  stake->proven_units,
+                  stake->weight,
+                  stake->epoch);
+        } else {
+            eInfo("[Stake] Use: stake deposit <amount in ExC> | stake exit | stake status");
+        }
+        return;
     }
 
     if (command.left(4) == "push") {

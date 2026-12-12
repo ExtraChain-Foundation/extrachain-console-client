@@ -387,3 +387,61 @@ curl -X POST http://<host>:17581/subscription_state \
   -H "Content-Type: application/json" \
   -d '{"actor_id": "769cfeb282cd66f46cbb02d22e5e482e98ea92d8", "token": "<api_token>"}'
 ```
+
+---
+
+### Stake: POST /stake/deposit, POST /stake/exit, GET /stake/status
+
+The system account of the node enters or leaves the consensus participants by its own signed
+requests. No other account gives a permission. The interactive console has the same commands:
+`stake deposit <amount>`, `stake exit`, and `stake status`. The rules are in `docs/OPERATOR_GUIDE.md`
+of ExtraChain Core.
+
+| Method | Path | Body or query | Result |
+|---|---|---|---|
+| `POST` | `/stake/deposit` | `{"amount": "<ExC, at most 8 decimals>", "token": "<api token>"}` | `{"intent": "<intent hash>"}` |
+| `POST` | `/stake/exit` | `{"token": "<api token>"}` | `{"intent": "<intent hash>"}` |
+| `GET` | `/stake/status` | `?token=<api token>` | The stake in the final state |
+
+The first deposit makes the vote and VRF keys of the node. Read the request status with
+`GET /transaction/intent?hash=<intent hash>&token=<api token>`. A deposit gives weight two or three
+epochs later. After an exit, the stake goes back after the evidence period.
+
+**Status response (200):**
+```json
+{
+  "validator_id": "<validator id>",
+  "units": 2500000000,
+  "release_time": 0,
+  "penalized": false,
+  "storage_units": 4,
+  "proven_units": 4,
+  "coins": 25,
+  "weight": 4,
+  "epoch": 31
+}
+```
+
+**Fields:**
+- `units` — the stake in base units (10^-8 ExC)
+- `release_time` — zero while the stake is active; after an exit or a penalty, the block time when the stake goes back
+- `penalized` — a penalty for a double vote removed a part of the stake
+- `storage_units`, `proven_units` — the declared packed units, and the units that the checks accept
+- `coins` — the whole ExC that take part; zero after an exit or a penalty, or below the minimum stake
+- `weight`, `epoch` — the weight in the next set that the final state gives; zero means that the node does not vote in that epoch
+
+**Errors:**
+| Code | Reason |
+|------|--------|
+| 400 | `invalid json` / `amount required` / `token is not valid` |
+| 404 | `no stake` (status only) |
+| 409 | `Shadow finality is not active` |
+| 409 | The name of the consensus error that refused the request, for example `NotReady` before the node has a final state |
+
+**Example:**
+```bash
+curl -X POST http://<host>:17581/stake/deposit \
+  -H "Content-Type: application/json" \
+  -d '{"amount": "25", "token": "<api_token>"}'
+curl "http://<host>:17581/stake/status?token=<api_token>"
+```
