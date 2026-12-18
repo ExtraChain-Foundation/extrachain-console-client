@@ -294,7 +294,8 @@ static void HandleSignal(int sig) {
 #endif
         case SIGINT:
         case SIGTERM: {
-            eCritical("Signal achieved: {}", strsignal(sig));
+            // A stop asked by the system or a deploy: each restart of a node was a critical line
+            eInfo("Stop requested by signal: {}", strsignal(sig));
             QCoreApplication::quit();
             break;
         }
